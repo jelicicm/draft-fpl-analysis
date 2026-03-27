@@ -35,3 +35,13 @@ class TestHumanTeams:
         team_60852_gw2_points = fpldata.team_points_in_gw(60852, 2)
         
         assert team_60852_gw2_points == 72, f'team found is {fpldata.printable_team(fpldata.team_in_gw(60852, 2))}'
+
+    def test_team_60852_gw2_lineup(self):
+        expected_lineup = ['Đorđe Petrović', 'Jurriën Timber', 'Nikola Milenković', 'Tyrick Mitchell', "Matt O'Riley", 'Morgan Rogers', 'Anthony Gordon', 'Dango Ouattara', 'Marcus Tavernier', 'Viktor Gyökeres', 'Benjamin Sesko', 'Ederson Santana de Moraes', 'Matty Cash', 'Milos Kerkez', 'Joël Piroe']
+        team_60852_lineup = fpldata.team_in_gw(60852, 2)
+        assert expected_lineup == fpldata.printable_team(team_60852_lineup)
+
+    def test_team_60852_gw31_lineup(self):
+        expected_lineup = ['Matz Sels', 'Michael Keane', 'Jan Paul van Hecke', 'Adrien Truffert', 'Calvin Bassey', 'Anthony Gordon', 'Morgan Rogers', 'Matheus Santos Carneiro da Cunha', 'Alex Iwobi', 'Harry Wilson', 'Ollie Watkins', 'José Malheiro de Sá', 'Jurriën Timber', 'Adam Armstrong', 'Jørgen Strand Larsen']
+        team_60852_lineup = fpldata.team_in_gw(60852, 31)
+        assert expected_lineup == fpldata.printable_team(team_60852_lineup)

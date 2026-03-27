@@ -83,7 +83,7 @@ def fetch_player_performance(player_id):
     for d in data['history']:
         gw = int(d['event'])
         points = int(d['total_points'])
-        player_performance[gw] = points
+        player_performance[gw] += points
     
     return player_performance
 
