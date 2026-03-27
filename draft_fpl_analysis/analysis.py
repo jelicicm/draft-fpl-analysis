@@ -1,27 +1,6 @@
 import numpy as np
 
 
-def is_valid_formation(team):
-    from collections import Counter
-
-    position_limits = {
-        'GK': (1, 1),
-        'DEF': (3, 5),
-        'MID': (2, 5),
-        'FWD': (1, 3)
-    }
-
-    position_counts = Counter()
-    for player in team:
-        position_counts[player['position']] += 1
-
-    for position, (min_count, max_count) in position_limits.items():
-        if not (min_count <= position_counts[position] <= max_count):
-            return False
-
-    return True
-
-
 def gameweek_scores(human_teams, player_info, indices=(0, 11)):
     # Create array to hold scores: 8 teams x 38 gameweeks
     scores = np.zeros((8, 38), dtype=int)
@@ -97,7 +76,6 @@ def points_by_position(human_teams, player_info, indices=(0, 11)):
     # Dictionary to store results: {team_idx: {position: total_points}}
     team_position_points = {}
     
-    # Debug: Check what positions exist
     positions_found = set()
     
     for team_idx in range(human_teams.shape[0]):  # 8 teams
@@ -110,7 +88,7 @@ def points_by_position(human_teams, player_info, indices=(0, 11)):
                     # Find player in player_info list
                     player_data = player_info.get(str(player_id), None)
                     if player_data and 'performance' in player_data:
-                        player_position = player_data.get('position', 'Unknown')
+                        player_position = player_data.get('position')
                         positions_found.add(player_position)
                         
                         # Get score for this gameweek
@@ -118,9 +96,6 @@ def points_by_position(human_teams, player_info, indices=(0, 11)):
                         
                         if player_position in team_position_points[team_idx]:
                             team_position_points[team_idx][player_position] += player_score
-    
-    print(f"Positions found in data: {positions_found}")
-    return team_position_points
     
     return team_position_points
 
