@@ -87,6 +87,23 @@ def print_substitution_benefits(benefits, to_show=10, message=''):
     if message:
         print('\n\n')
 
+def print_total_substitution_benefits(benefits, message='Total substitution benefits:'):
+    if message:
+        print(message)
+
+    table_data = []
+    team_ids = fileops.load_humans_from_file()
+
+    sorted_totals = sorted(benefits.items(), key=lambda x: -x[1])
+    
+    for i, item in enumerate(sorted_totals):
+        team_name = team_ids[item[0]]['name']
+        table_data.append([i+1, team_name, item[1]])
+    
+    print(tabulate(table_data, headers=['Rank', 'Team', 'Benefit'], tablefmt='grid'))
+    
+    if message:
+        print('\n\n')
 
 def print_total_points_by_position(total_points_by_position, message='Total points by position:'):
     if message:

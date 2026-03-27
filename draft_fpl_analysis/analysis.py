@@ -77,9 +77,28 @@ def substitution_benefits(subs, player_info):
     return benefits
 
 
+def total_substitution_benefits_by_team(subs, player_info):
+    # Get all substitution benefits
+    benefits = substitution_benefits(subs, player_info)
+    
+    # Dictionary to store total benefits per team
+    team_totals = {}
+    
+    for benefit in benefits:
+        team_id = benefit['team_id']
+        if team_id not in team_totals:
+            team_totals[team_id] = 0
+        team_totals[team_id] += benefit['benefit']
+    
+    return team_totals
+
+
 def points_by_position(human_teams, player_info, indices=(0, 11)):
     # Dictionary to store results: {team_idx: {position: total_points}}
     team_position_points = {}
+    
+    # Debug: Check what positions exist
+    positions_found = set()
     
     for team_idx in range(human_teams.shape[0]):  # 8 teams
         team_position_points[team_idx] = {'GK': 0, 'DEF': 0, 'MID': 0, 'FWD': 0}
@@ -92,12 +111,16 @@ def points_by_position(human_teams, player_info, indices=(0, 11)):
                     player_data = player_info.get(str(player_id), None)
                     if player_data and 'performance' in player_data:
                         player_position = player_data.get('position', 'Unknown')
+                        positions_found.add(player_position)
                         
                         # Get score for this gameweek
                         player_score = player_data['performance'].get(str(gw + 1), 0)
                         
                         if player_position in team_position_points[team_idx]:
                             team_position_points[team_idx][player_position] += player_score
+    
+    print(f"Positions found in data: {positions_found}")
+    return team_position_points
     
     return team_position_points
 

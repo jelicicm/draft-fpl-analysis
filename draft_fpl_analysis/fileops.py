@@ -5,7 +5,6 @@ from pathlib import Path
 DATA_DIR = Path(__file__).resolve().parent / 'data'
 PLAYER_INFO_FILE_PATH = DATA_DIR / 'player_info.json'
 HUMAN_PLAYERS_FILE_PATH = DATA_DIR / 'human_players.yml'
-PLAYER_PERFORMANCE_FILE_TEMPLATE = DATA_DIR / 'player_{}_season.json'
 
 def load_bootstrap_data():
     with open(DATA_DIR / 'fpl_bootstrap.json', 'r') as f:
@@ -14,11 +13,6 @@ def load_bootstrap_data():
 
 def dump_bootstrap_data(data):
     with open(DATA_DIR / 'fpl_bootstrap.json', 'w') as f:
-        json.dump(data, f, indent=2)
-
-
-def dump_player_history(player_id, data):
-    with open(DATA_DIR / f'player_{player_id}_season.json', 'w') as f:
         json.dump(data, f, indent=2)
 
 
@@ -58,9 +52,3 @@ def load_human_subs():
 def load_human_teams():
     import numpy as np
     return np.load(DATA_DIR / 'team_data.npy')
-
-
-def load_player_history(player_id):
-    with open(str(PLAYER_PERFORMANCE_FILE_TEMPLATE).format(player_id), 'r') as f:
-        data = json.load(f)
-    return data
