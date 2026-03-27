@@ -183,3 +183,37 @@ def print_lowest_score_by_gw(lowest_score_by_gw, message='Lowest score by GW'):
 
     if message:
         print('\n\n')
+
+
+def print_score_stats(score_stats, message='Team score statistics:'):
+    if message:
+        print(message)
+
+    team_ids = fileops.load_humans_from_file()
+    team_mapping = list(team_ids.keys())
+
+    headers = ['Team', 'Total', 'Avg per GW', 'Median', 'Min in GW', 'Max in GW', 'Std Dev', 'Coeff of Var (%)', 'Consistency Rank']
+    table_data = []
+
+    for team_idx, stats in score_stats.items():
+        team_id = team_mapping[team_idx]
+        team_name = team_ids[team_id]['name']
+
+        row = [team_name,
+               stats['total'],
+               f"{stats['avg']:.2f}",
+               f"{stats['median']:.2f}",
+               stats['min'],
+               stats['max'],
+               stats['std_dev'],
+               stats['coefficient_of_variation'],
+               stats['consistency_rank']
+            ]
+        table_data.append(row)
+
+    table_data.sort(key=lambda x: x[1], reverse=True)
+
+    print(tabulate(table_data, headers=headers, tablefmt='grid'))
+
+    if message:
+        print('\n\n')

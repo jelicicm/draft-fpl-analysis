@@ -51,7 +51,7 @@ def substitution_benefits(subs, player_info):
             benefits.append({'team_id': team_id, 'gw': gw, 'benefit': gw_benefit})
     
     # Sort by benefit (descending), then by gameweek
-    benefits.sort(key=lambda x: (-x['benefit'], x['gw']))
+    benefits.sort(key=lambda x: (x['benefit'], x['gw']))
     
     return benefits
 
@@ -168,3 +168,46 @@ def average_points_by_position(human_teams, player_info, indices=(0, 11)):
                 stats['average'] = round(stats['total'] / stats['count'], 2)
     
     return team_position_stats
+
+
+def _only_played_gws(scores):
+    last_played_gw = 0
+    for gw in range(scores.shape[1]):
+        if np.any(scores[:, gw] > 0):
+            last_played_gw = gw
+
+    played_scores = scores[:, :last_played_gw + 1]
+    return played_scores
+
+
+def team_score_statistics(human_teams, player_info, indices=(0, 11)):
+    """Calculate average and median scores for each team across all gameweeks"""
+    # Get all gameweek scores
+    scores = gameweek_scores(human_teams, player_info, indices)
+    played_scores = _only_played_gws(scores)
+    
+    # Dictionary to store statistics: {team_idx: {'average': x, 'median': y}}
+    team_stats = {}
+    
+    for team_idx in range(played_scores.shape[0]):  # 8 teams
+        team_scores = played_scores[team_idx, :]  # All gameweek scores for this team
+        
+        mean_score = np.mean(team_scores)
+        std_dev = np.std(team_scores)
+
+        team_stats[team_idx] = {
+            'avg': round(np.mean(team_scores), 2),
+            'median': round(np.median(team_scores), 2),
+            'total': int(np.sum(team_scores)),
+            'min': int(np.min(team_scores)),
+            'max': int(np.max(team_scores)),
+            'std_dev': round(std_dev, 2),
+            'coefficient_of_variation': round((std_dev / mean_score) * 100, 2) if mean_score > 0 else 0,  # CV as %
+            'consistency_rank': 0  # To be filled after sorting
+        }
+
+    sorted_teams = sorted(team_stats.items(), key=lambda x: x[1]['std_dev'])
+    for rank, (team_idx, stats) in enumerate(sorted_teams, 1):
+        team_stats[team_idx]['consistency_rank'] = rank
+
+    return team_stats

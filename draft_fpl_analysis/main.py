@@ -27,7 +27,7 @@ def main():
     output.print_scores(sub_performances, to_show=15, message='Najvise poena ostavljeno na klupi:')
 
     substitution_benefits_list = analysis.substitution_benefits(subs, player_info)
-    output.print_substitution_benefits(substitution_benefits_list, to_show=15, message='Najvise poena pokupljeno s klupe:')
+    output.print_substitution_benefits(substitution_benefits_list, to_show=5, message='Najmanje poena pokupljeno s klupe:')
 
     total_substitution_benefits = analysis.total_substitution_benefits_by_team(subs, player_info)
     output.print_total_substitution_benefits(total_substitution_benefits, message='Ukupno poena pokupljeno s klupe:')
@@ -41,6 +41,8 @@ def main():
     lowest_score_by_gw = analysis.lowest_score_by_gameweek(human_teams, player_info)
     output.print_lowest_score_by_gw(lowest_score_by_gw, message='Najgori skor u svakom GW')
 
+    score_stats = analysis.team_score_statistics(human_teams, player_info)
+    output.print_score_stats(score_stats, message='Min/Max/Avg statistika poena po timu')
 
 if __name__ == "__main__":
     main()
