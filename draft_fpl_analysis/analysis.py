@@ -73,63 +73,31 @@ def total_substitution_benefits_by_team(subs, player_info):
 
 
 def points_by_position(human_teams, player_info, indices=(0, 11)):
-    # Dictionary to store results: {team_idx: {position: total_points}}
+    avg_stats = average_points_by_position(human_teams, player_info, indices)
     team_position_points = {}
-    
-    positions_found = set()
-    
-    for team_idx in range(human_teams.shape[0]):  # 8 teams
-        team_position_points[team_idx] = {'GK': 0, 'DEF': 0, 'MID': 0, 'FWD': 0}
-        
-        for gw in range(human_teams.shape[1]):  # 38 gameweeks
-            for position in range(*indices):  # First 11 positions
-                player_id = human_teams[team_idx, gw, position]
-                if player_id > 0:
-                    # Find player in player_info list
-                    player_data = player_info.get(str(player_id), None)
-                    if player_data and 'performance' in player_data:
-                        player_position = player_data.get('position')
-                        positions_found.add(player_position)
-                        
-                        # Get score for this gameweek
-                        player_score = player_data['performance'].get(str(gw + 1), 0)
-                        
-                        if player_position in team_position_points[team_idx]:
-                            team_position_points[team_idx][player_position] += player_score
-    
+
+    for team_idx, position_stats in avg_stats.items():
+        team_position_points[team_idx] = {
+            pos: position_stats[pos]['total']
+            for pos in ('GK', 'DEF', 'MID', 'FWD')
+        }
+
     return team_position_points
 
 
 def lowest_score_by_gameweek(human_teams, player_info, indices=(0, 11)):
-    # Dictionary to store results: {gw: {'team_id': x, 'points': y}}
+    scores = gameweek_scores(human_teams, player_info, indices)
+    played_scores = _only_played_gws(scores)
     lowest_scores = {}
-    
-    for gw in range(human_teams.shape[1]):  # 38 gameweeks
-        gw_scores = {}  # Store all team scores for this gameweek
-        
-        for team_idx in range(human_teams.shape[0]):  # 8 teams
-            team_score = 0
-            
-            for position in range(*indices):  # First 11 positions
-                player_id = human_teams[team_idx, gw, position]
-                if player_id > 0:
-                    # Find player in player_info
-                    player_data = player_info.get(str(player_id), None)
-                    if player_data and 'performance' in player_data:
-                        # Get score for this gameweek
-                        player_score = player_data['performance'].get(str(gw + 1), 0)
-                        team_score += player_score
-            
-            gw_scores[team_idx] = team_score
-        
-        # Find the team with lowest score for this gameweek
-        if gw_scores:
-            min_team_id = min(gw_scores, key=gw_scores.get)
-            lowest_scores[str(gw + 1)] = {
-                'team_id': min_team_id,
-                'points': gw_scores[min_team_id]
-            }
-    
+
+    for gw in range(played_scores.shape[1]):
+        gw_scores = played_scores[:, gw]
+        min_team_idx = int(np.argmin(gw_scores))
+        lowest_scores[str(gw + 1)] = {
+            'team_id': min_team_idx,
+            'points': int(gw_scores[min_team_idx])
+        }
+
     return lowest_scores
 
 
