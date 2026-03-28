@@ -1,6 +1,6 @@
 import pytest
 import numpy as np
-from draft_fpl_analysis import fpldata
+from draft_fpl_analysis import data as fpldata
 
 
 class TestHumanTeams:

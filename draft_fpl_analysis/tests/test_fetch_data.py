@@ -1,5 +1,5 @@
 import pytest
-from draft_fpl_analysis import fpldata
+from draft_fpl_analysis import data as fpldata
 
 
 class TestPlayerData:
