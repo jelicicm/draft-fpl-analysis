@@ -56,11 +56,22 @@ static/     style.css, app.js (keeps <details> open across refreshes).
 
 ### Poll cadence
 
-`poller.next_interval(fixtures, now)`:
-- **180s** while any fixture is in play, while a match finished
-  recently enough that bonus may still be confirmed, or just before a
-  kickoff.
-- **1800s** otherwise, which is often enough to notice a new gameweek.
+`poller.next_interval(fixtures, now)` looks at this GW's fixtures and
+next GW's (from `bootstrap-static` → `fixtures`). It polls every
+**180s** in any of these cases:
+- a fixture is in play;
+- the 2-hour bonus window after a match is still open. The window ends
+  at kickoff + 115 min + 2 h;
+- a kickoff is 5 min away or less, or is late to start.
+
+Otherwise it **sleeps until 5 min before the next kickoff, capped at
+6 h**. The cap bounds how late we notice the gameweek being processed,
+or a kickoff moved earlier. The bootstrap is re-fetched when older
+than 6 h, so moved kickoff times are picked up. A fixture with no
+kickoff time (postponed) is ignored. A failed poll retries after 180s.
+
+The fixture's own `minutes` field stays 0 during play, so the live
+minute shown is the most minutes any player has in that fixture.
 
 The browser re-fetches `/partial/board` every 60s. That only reads
 server memory.

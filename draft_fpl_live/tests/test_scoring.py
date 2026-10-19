@@ -216,3 +216,21 @@ def test_autosubs_match_real_game_history(gw):
         for t in (m.home, m.away):
             ours = sorted((s.out, s.in_) for s in t.subs)
             assert ours == real[t.entry_id], f'GW{gw} {t.name}'
+
+
+# --- mid-match snapshot (TOT-COV at half-time, 2026-10-19) ----------------
+
+def test_live_fixture_minute_comes_from_players():
+    """The API leaves fixture 'minutes' at 0 while a match is in play."""
+    board = build_scoreboard(load_inputs('7_live'))
+    live = [f for f in board.fixtures if f.state == 'live']
+    assert [(f.home, f.away, f.minutes) for f in live] == [('TOT', 'COV', 45)]
+    assert board.any_live
+
+
+def test_live_player_is_marked_and_still_to_play():
+    board = build_scoreboard(load_inputs('7_live'))
+    bruno = team(board, 'We talk about Bruno')
+    solanke = next(p for p in bruno.starters if p.name == 'Solanke')
+    assert solanke.state == 'live' and solanke.minutes == 45
+    assert bruno.to_play == 1

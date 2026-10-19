@@ -151,7 +151,7 @@ def fixture_state(fixture):
     return 'live' if fixture['started'] else 'upcoming'
 
 
-def _parse_time(value):
+def parse_time(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00')) if value else None
 
 
@@ -261,7 +261,7 @@ class _Players:
             minutes=stats['minutes'],
             points=sum(r.points for r in breakdown),
             breakdown=breakdown,
-            kickoff=_parse_time(upcoming[0]['kickoff_time']) if upcoming else None,
+            kickoff=parse_time(upcoming[0]['kickoff_time']) if upcoming else None,
         )
 
     def _opponent(self, element, fixture):
@@ -422,8 +422,24 @@ def league_table(league, gw, scores):
             for rank, e in enumerate(order(), start=1)]
 
 
+def _fixture_minutes(live):
+    """{fixture_id: minute} as the most minutes any player has in it.
+
+    The fixture's own 'minutes' field stays 0 while a match is in play,
+    but players' minutes update live.
+    """
+    minutes = {}
+    for element in live['elements'].values():
+        for items, fixture_id in element['explain']:
+            for item in items:
+                if item['stat'] == 'minutes':
+                    minutes[fixture_id] = max(minutes.get(fixture_id, 0), item['value'])
+    return minutes
+
+
 def _fixture_lines(inputs):
     teams = {t['id']: t['short_name'] for t in inputs.bootstrap['teams']}
+    player_minutes = _fixture_minutes(inputs.live)
     lines = [FixtureLine(
         id=f['id'],
         home=teams[f['team_h']],
@@ -431,8 +447,8 @@ def _fixture_lines(inputs):
         home_score=f['team_h_score'],
         away_score=f['team_a_score'],
         state=fixture_state(f),
-        minutes=f.get('minutes', 0),
-        kickoff=_parse_time(f['kickoff_time']),
+        minutes=f.get('minutes') or player_minutes.get(f['id'], 0),
+        kickoff=parse_time(f['kickoff_time']),
     ) for f in inputs.live['fixtures']]
 
     def sort_key(f):
