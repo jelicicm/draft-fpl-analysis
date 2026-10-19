@@ -1,6 +1,6 @@
 # Live scoreboard: design
 
-**Date:** 2026-10-20
+**Date:** 2026-10-19
 **Status:** approved in conversation, ready to implement
 
 ## Purpose

@@ -1,0 +1,4 @@
+*
+!draft_fpl_live/
+draft_fpl_live/tests/
+**/__pycache__

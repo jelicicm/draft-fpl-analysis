@@ -189,3 +189,28 @@ only), so `--post` deliberately sends the report *without* the image
 links — a relative link would render as a broken image on the blog.
 Upload the two PNGs through the Mataroa web UI if you want them in the
 published post.
+
+## Live scoreboard
+
+`draft_fpl_live/` is a separate web app: a phone-first page with the
+current gameweek's four matchups, scored live with projected auto-subs.
+It shares no code with `dfpl`. The design is in
+`docs/superpowers/specs/2026-10-19-live-scoreboard-design.md`.
+
+```bash
+pip install -r draft_fpl_live/requirements.txt
+uvicorn draft_fpl_live.app:app --reload     # http://localhost:8000
+pytest draft_fpl_live/                       # offline, captured GW1-7 data
+fly deploy                                   # Dockerfile + fly.toml
+```
+
+It is **network-first**, unlike `dfpl`. A background poller fetches
+`/api/game` and `/api/event/{gw}/live` (every 180s during matches), and
+squads once per gameweek. It never shows the league endpoint's
+current-GW points, because those are edge-cached for 48 hours and lag
+behind.
+
+Keep Fly at **one machine**. Each machine runs its own poller.
+
+`python -m draft_fpl_live.tests.capture 1 2 3` re-captures test
+fixtures from the live API.

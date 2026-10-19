@@ -227,3 +227,4 @@ cron.log
 
 # Brainstorm mockups
 .superpowers/
+.playwright-mcp/

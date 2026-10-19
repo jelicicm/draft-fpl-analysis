@@ -1,0 +1,112 @@
+{%- macro player(p) -%}
+<details class="p {{ p.state }}{% if p.sub == 'in' %} sub-in {{ p.sub_status }}{% elif p.sub == 'out' %} sub-out{% endif %}" id="p-{{ p.id }}">
+  <summary>
+    <span class="who">
+      <span class="nm">{% if p.sub == 'in' %}{{ {'locked': '✓', 'may_change': '⚠', 'official': '⇄'}[p.sub_status] }} {% endif %}{{ p.name }}</span>
+      <span class="meta">{{ p.pos }} · {{ p.opponents or 'no match' }} ·
+        {%- if p.state == 'waiting' %} yet to play
+        {%- elif p.state == 'live' and p.minutes == 0 %} not on yet
+        {%- elif p.state == 'out' %} didn't play
+        {%- else %} {{ p.minutes }}′{% endif %}</span>
+    </span>
+    <span class="pt">{% if p.state == 'waiting' %}<small>{{ p.kickoff | local }}</small>{% else %}{{ p.points }}{% endif %}</span>
+  </summary>
+  {%- if p.breakdown %}
+  <div class="expl">
+    {%- for r in p.breakdown %}
+    <div><span>{{ r.label }}{% if r.provisional %} <em class="prov">prov.</em>{% endif %}</span><span>{{ '%+d' % r.points }}</span></div>
+    {%- endfor %}
+    <div class="tot"><span>Total</span><span>{{ p.points }}</span></div>
+  </div>
+  {%- endif %}
+</details>
+{%- endmacro -%}
+
+{%- macro score_line(t) -%}
+{%- set locked = t.subs | selectattr('status', 'equalto', 'locked') | list | length -%}
+{%- set unsure = t.subs | selectattr('status', 'equalto', 'may_change') | list | length -%}
+{%- set official = t.subs | selectattr('status', 'equalto', 'official') | list | length -%}
+<div class="row sub">
+  <span>
+    {%- if t.to_play %}{{ t.to_play }} to play{% else %}all played{% endif %}
+    {%- if locked %} · <span class="ok">✓ {{ locked }} sub{{ 's' if locked > 1 }}</span>{% endif %}
+    {%- if unsure %} · <span class="warn">⚠ {{ unsure }} may change</span>{% endif %}
+    {%- if official %} · ⇄ {{ official }} sub{{ 's' if official > 1 }}{% endif %}
+  </span>
+  <span>{% if t.score_without_unsure != t.score %}{{ t.score_without_unsure }} w/o{% endif %}</span>
+</div>
+{%- endmacro -%}
+
+{%- macro lineup(t) -%}
+<div>
+  <div class="colh">{{ t.name }}</div>
+  {%- for p in t.starters %}{{ player(p) }}{% endfor %}
+  {%- for p in t.subbed_out %}{{ player(p) }}{% endfor %}
+  <div class="bench">Bench</div>
+  {%- for p in t.bench %}{{ player(p) }}{% endfor %}
+</div>
+{%- endmacro -%}
+
+{%- macro sub_notes(t) -%}
+{%- for s in t.subs %}
+  {%- if s.status == 'locked' %}
+  <div class="note ok">✓ {{ s.in_name }} in for {{ s.out_name }} ({{ t.name }}). Certain.</div>
+  {%- elif s.status == 'may_change' %}
+  <div class="note warn">⚠ {{ s.in_name }} in for {{ s.out_name }} ({{ t.name }}) for now. May change: {{ s.blockers | join(', ') }} still to play.</div>
+  {%- else %}
+  <div class="note">⇄ {{ s.in_name }} came in for {{ s.out_name }} ({{ t.name }}).</div>
+  {%- endif %}
+{%- endfor %}
+{%- endmacro -%}
+
+<div id="board"
+  {%- if live_view %} hx-get="/partial/board" hx-trigger="every 60s" hx-swap="outerHTML"{% endif %}>
+{%- if board is none %}
+  <p class="empty">Waiting for FPL data…{% if error %}<br><small>{{ error }}</small>{% endif %}</p>
+{%- else %}
+  <header class="bar">
+    <span>{% if board.gw > 1 %}<a href="/gw/{{ board.gw - 1 }}">◀ GW{{ board.gw - 1 }}</a>{% endif %}</span>
+    <b>GW{{ board.gw }} ·
+      {% if board.final %}FINAL{% elif board.any_live %}<span class="live-dot">LIVE</span>{% else %}IN PROGRESS{% endif %}</b>
+    <span>{% if board.gw < current_gw %}<a href="{{ '/' if board.gw + 1 == current_gw else '/gw/%d' % (board.gw + 1) }}">GW{{ board.gw + 1 }} ▶</a>{% endif %}</span>
+  </header>
+  {%- if live_view %}
+  <p class="updated{% if stale %} stale{% endif %}">updated {{ updated_at | local('%H:%M') }}{% if stale %} · data may be behind{% endif %}</p>
+  {%- endif %}
+
+  <div class="strip">
+    {%- for f in board.fixtures %}
+    <div class="fx {{ f.state }}">
+      {%- if f.state == 'upcoming' %}{{ f.home }}–{{ f.away }} <span class="dim">{{ f.kickoff | local }}</span>
+      {%- else %}{% if f.state == 'finished' %}<span class="dim">FT</span> {% endif %}{{ f.home }} {{ f.home_score }}–{{ f.away_score }} {{ f.away }}{% if f.state == 'live' %} <span class="min">{{ f.minutes }}′</span>{% endif %}
+      {%- endif %}
+    </div>
+    {%- endfor %}
+  </div>
+
+  {%- for m in board.matchups %}
+  <details class="card" id="m-{{ m.home.entry_id }}">
+    <summary>
+      <div class="row"><span class="tn">{{ m.home.name }}</span><span class="sc">{{ m.home.score }}</span></div>
+      {{ score_line(m.home) }}
+      <div class="row gap"><span class="tn">{{ m.away.name }}</span><span class="sc">{{ m.away.score }}</span></div>
+      {{ score_line(m.away) }}
+    </summary>
+    <div class="lineups">{{ lineup(m.home) }}{{ lineup(m.away) }}</div>
+    {{ sub_notes(m.home) }}{{ sub_notes(m.away) }}
+  </details>
+  {%- endfor %}
+
+  <h3 class="label">{% if board.final %}Table after GW{{ board.gw }}{% else %}Live table{% endif %}</h3>
+  <table class="tbl">
+    <tr class="th"><td></td><td></td><td class="num">Pts</td><td class="num">Scored</td><td></td></tr>
+    {%- for r in board.table %}
+    <tr>
+      <td>{{ r.rank }}</td><td>{{ r.name }}</td><td class="num">{{ r.points }}</td><td class="num dim">{{ r.scored }}</td>
+      <td class="mv">{% if r.move > 0 %}<span class="up">▲{{ r.move }}</span>{% elif r.move < 0 %}<span class="dn">▼{{ -r.move }}</span>{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </table>
+  <p class="legend">● in play · grey = yet to play · ✓ certain auto-sub · ⚠ auto-sub may change · <s>struck</s> = subbed out · <em class="prov">prov.</em> = provisional bonus</p>
+{%- endif %}
+</div>
