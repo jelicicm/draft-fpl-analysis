@@ -198,11 +198,15 @@ It shares no code with `dfpl`. The design is in
 `docs/superpowers/specs/2026-10-19-live-scoreboard-design.md`.
 
 ```bash
-pip install -r draft_fpl_live/requirements.txt
-uvicorn draft_fpl_live.app:app --reload     # http://localhost:8000
+pip install -e '.[live]'
+dfpl-live                                    # http://localhost:8080 ($PORT, $HOST)
+uvicorn draft_fpl_live.app:app --reload      # development, auto-reload
 pytest draft_fpl_live/                       # offline, captured GW1-7 data
-fly deploy                                   # Dockerfile + fly.toml
 ```
+
+Deploy on Fly.io from the dashboard: launch from the GitHub repo. Fly
+picks up the `Dockerfile` and `fly.toml` in the root, and the image runs
+`dfpl-live` on port 8080.
 
 It is **network-first**, unlike `dfpl`. A background poller fetches
 `/api/game` and `/api/event/{gw}/live` (every 180s during matches), and

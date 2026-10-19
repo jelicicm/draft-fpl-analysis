@@ -8,7 +8,11 @@ WORKDIR /app
 COPY draft_fpl_live/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pinned deps come from requirements.txt; --no-deps skips the dfpl
+# report tool's dependencies, which the live app doesn't use.
+COPY setup.py .
 COPY draft_fpl_live/ draft_fpl_live/
+RUN pip install --no-cache-dir --no-deps .
 
 EXPOSE 8080
-CMD ["uvicorn", "draft_fpl_live.app:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
+CMD ["dfpl-live"]

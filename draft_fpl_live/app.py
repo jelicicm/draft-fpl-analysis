@@ -1,9 +1,11 @@
 """FastAPI app: one page per gameweek, plus the htmx partial that refreshes it.
 
-    uvicorn draft_fpl_live.app:app --reload
+    dfpl-live                                  # serves on $PORT (default 8080)
+    uvicorn draft_fpl_live.app:app --reload    # local development
 """
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -86,3 +88,16 @@ def create_app(poller=None, start_polling=True):
 
 
 app = create_app()
+
+
+def main():
+    """Console entry point (`dfpl-live`), used by the Docker image."""
+    import uvicorn
+
+    uvicorn.run(
+        'draft_fpl_live.app:app',
+        host=os.environ.get('HOST', '0.0.0.0'),
+        port=int(os.environ.get('PORT', '8080')),
+        proxy_headers=True,          # Fly's proxy sets X-Forwarded-*
+        forwarded_allow_ips='*',
+    )
