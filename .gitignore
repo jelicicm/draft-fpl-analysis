@@ -215,3 +215,12 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 venv3
+
+# Secrets — never commit
+mataroa.env
+*.env
+reports/
+ideas.txt
+
+# Scheduled run output
+cron.log

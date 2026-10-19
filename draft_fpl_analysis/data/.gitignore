@@ -1,3 +1,3 @@
-*.json
-*.yml
-*.npy
+# Season cache directories are committed so reports can be generated
+# offline; only the bulky bootstrap dump is regenerated on demand.
+*/fpl_bootstrap.json

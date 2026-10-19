@@ -1,58 +1,132 @@
-from draft_fpl_analysis import api, data, analysis, output
+"""CLI entry point. Network access happens only under --fetch or --post."""
+from argparse import ArgumentParser
+from pathlib import Path
+
+from draft_fpl_analysis import api, charts, data, fileops, publish, report
 
 
-def main():
-    from argparse import ArgumentParser
+def _cached_current_gw():
+    """Last settled gameweek already in the cache, or 0 if there is none."""
+    try:
+        return data.load().current_gw
+    except (data.MissingCacheError, OSError, KeyError):
+        return 0
 
-    parser = ArgumentParser(description="Draft FPL Analysis")
-    parser.add_argument('-p', '--player', type=int, help='Player ID to analyze', required=False)
-    parser.add_argument('-f', '--fetch', action='store_true', help='Fetch player data from API', required=False)
+
+def _write_charts(season, stem, enabled=True):
+    """Draw the position charts beside the report, returning their names.
+
+    Returns bare filenames, not paths: the Markdown links them relatively
+    and the images sit in the same directory as the report. Nothing is
+    drawn before a gameweek has settled -- an empty chart helps no one.
+    """
+    if not enabled or not season.current_gw:
+        return {}
+
+    directory = fileops.report_dir()
+    names = {'h2h': f'{stem}-h2h.png', 'classic': f'{stem}-classic.png'}
+    charts.h2h_position_chart(season, directory / names['h2h'])
+    charts.classic_position_chart(season, directory / names['classic'])
+    return names
+
+
+def main():  # noqa: C901
+    parser = ArgumentParser(description='Draft FPL analysis and report generation')
+    parser.add_argument('-f', '--fetch', action='store_true',
+                        help='refresh all cached data from the API (slow)')
+    parser.add_argument('-o', '--output',
+                        help='write the report to this filename instead of the default')
+    parser.add_argument('--stdout', action='store_true',
+                        help='print the report instead of writing it to a file')
+    parser.add_argument('--post', action='store_true',
+                        help='send the report to the blog as a draft')
+    parser.add_argument('--publish', action='store_true',
+                        help='with --post, publish the post live instead of drafting it')
+    parser.add_argument('--no-charts', action='store_true',
+                        help='skip generating the position charts')
+    parser.add_argument('--check', action='store_true',
+                        help='ask the API whether the current gameweek has settled, '
+                             'then exit (one small request)')
+    parser.add_argument('--if-settled', action='store_true',
+                        help='with --fetch, skip the fetch unless the current '
+                             'gameweek has settled and is not already cached')
+    parser.add_argument('--gw', type=int,
+                        help='build the report as it stood after this gameweek, '
+                             'instead of the latest settled one (must already '
+                             'be cached)')
     args = parser.parse_args()
 
+    if args.publish and not args.post:
+        parser.error('--publish only applies together with --post')
+
+    if args.gw is not None and args.post:
+        parser.error('--gw produces a historical report and cannot be combined '
+                     'with --post')
+
+    if args.check:
+        status = api.fetch_game_status()
+        state = 'settled' if status['finished'] else 'not settled yet'
+        print(f"GW {status['current_gw']} is {state}.")
+        if not status['finished']:
+            print('Scores are incomplete until automatic substitutions run.')
+        return 0 if status['finished'] else 1
+
     if args.fetch:
-        api.fetch_player_data()
-        api.fetch_human_teams()
+        if args.if_settled:
+            status = api.fetch_game_status()
+            if not status['finished']:
+                print(f"GW {status['current_gw']} has not settled yet — "
+                      f"skipping fetch.")
+                return 1
 
-    player_info = data.player_data()
-    human_teams, subs = data.human_teams()
+        api.fetch_all()
 
-    if args.player:
-        print(args.player)
+    try:
+        season = data.load()
+    except data.MissingCacheError as exc:
+        parser.error(str(exc))
 
-    gw_scores = analysis.gameweek_scores(human_teams, player_info)
-    output.print_ranked_scores(gw_scores, to_show=15, message='Najbolji broj poena po gw:')
+    if args.gw is not None:
+        if args.gw < 1 or args.gw > season.current_gw:
+            parser.error(f'--gw {args.gw} is not cached yet; the latest '
+                         f'settled gameweek is {season.current_gw}')
+        season = season.as_of(args.gw)
 
-    output.print_ranked_scores(gw_scores, to_show=15, message='Najgori broj poena po gw:', best=False)
+    if season.unsettled_gws:
+        pending = ', '.join(str(gw) for gw in season.unsettled_gws)
+        print(f'Note: GW {pending} played but not yet settled by the API. '
+              f'Automatic substitutions have not run, so those scores are '
+              f'incomplete and are excluded from the report.')
 
-    sub_performances = analysis.gameweek_scores(human_teams, player_info, indices=(11, 15))
-    output.print_ranked_scores(sub_performances, to_show=15, message='Najvise poena ostavljeno na klupi:')
+    if args.stdout:
+        # Nothing to link the images from, so skip drawing them.
+        print(report.build(season))
+    else:
+        filename = args.output or f'gw{season.current_gw:02d}.md'
+        chart_names = _write_charts(season, Path(filename).stem,
+                                    enabled=not args.no_charts)
+        markdown = report.build(season, charts=chart_names)
+        path = fileops.write_report(markdown, filename)
+        print(f'Report written to {path}')
+        for name in chart_names.values():
+            print(f'Chart written to {path.parent / name}')
 
-    substitution_benefits_list = analysis.substitution_benefits(subs, player_info)
-    output.print_substitution_benefits(substitution_benefits_list, to_show=5, message='Najmanje poena pokupljeno s klupe:')
+    if args.post:
+        if not season.current_gw:
+            parser.error('Refusing to post: no gameweek has been settled yet, '
+                         'so the report has no data.')
+        try:
+            result = publish.upsert_report(report.build(season), season.current_gw,
+                                           publish=args.publish)
+        except publish.PublishError as exc:
+            parser.error(str(exc))
 
-    total_substitution_benefits = analysis.total_substitution_benefits_by_team(subs, player_info)
-    output.print_total_substitution_benefits(total_substitution_benefits, message='Ukupno poena pokupljeno s klupe:')
+        state = 'published' if result['published'] else 'saved as a draft'
+        print(f"Post {result['action']} and {state}: "
+              f"{result['title']} -> {result['url']}")
 
-    total_points_by_position = analysis.points_by_position(human_teams, player_info)
-    output.print_points_by_position(
-        total_points_by_position,
-        headers=['Team', 'GK', 'DEF', 'MID', 'FWD'],
-        extract_fn=lambda v: v,
-        message='Ukupno poena po liniji tima:')
-
-    avg_points_by_position = analysis.average_points_by_position(human_teams, player_info, indices=(0, 11))
-    output.print_points_by_position(
-        avg_points_by_position,
-        headers=['Team', 'GK Avg', 'DEF Avg', 'MID Avg', 'FWD Avg'],
-        extract_fn=lambda v: v['average'],
-        message='Prosecno poena po liniji tima:')
-
-    lowest_score_by_gw = analysis.lowest_score_by_gameweek(human_teams, player_info)
-    output.print_lowest_score_by_gw(lowest_score_by_gw, message='Najgori skor u svakom GW')
-
-    score_stats = analysis.team_score_statistics(human_teams, player_info)
-    output.print_score_stats(score_stats, message='Min/Max/Avg statistika poena po timu')
+    return 0
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    raise SystemExit(main())

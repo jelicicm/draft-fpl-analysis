@@ -2,19 +2,18 @@ from setuptools import setup, find_packages
 
 setup(
     name='draft-fpl-analysis',
-    version='0.1.0',
-    description='',
-    author='Your Name',
-    author_email='your.email@example.com',
+    version='0.2.0',
+    description='Stats and Markdown reports for a Draft Fantasy Premier League league',
+    author='Mirko Jelicic',
+    author_email='mirkojelicic991@gmail.com',
     packages=find_packages(),
     install_requires=[
-        'beautifulsoup4',
         'requests',
-        'pandas',
-        'pathlib',
-        'tabulate',
+        'numpy',
+        'pyyaml',
     ],
-    python_requires='>=3.6',
+    extras_require={'dev': ['pytest']},
+    python_requires='>=3.9',
     entry_points={
         'console_scripts': [
             'dfpl=draft_fpl_analysis.main:main',

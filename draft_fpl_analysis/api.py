@@ -1,115 +1,191 @@
-import requests
+"""All network access to the Draft FPL API.
+
+Every function here performs HTTP requests and is therefore only ever
+called under the --fetch flag. Analysis and reporting read from cache.
+"""
 import numpy as np
+import requests
 
 from draft_fpl_analysis import fileops
 
+LEAGUE_ID = 958
+
+URL_BOOTSTRAP = 'https://draft.premierleague.com/api/bootstrap-static'
 URL_PLAYER_ALL_GW = 'https://draft.premierleague.com/api/element-summary/{0}'
 URL_TEAM_PER_GW = 'https://draft.premierleague.com/api/entry/{0}/event/{1}'
-URL_PLAYER_DATA = 'https://draft.premierleague.com/api/bootstrap-static'
+URL_LEAGUE_DETAILS = 'https://draft.premierleague.com/api/league/{0}/details'
+URL_GAME = 'https://draft.premierleague.com/api/game'
+
+TOTAL_GWS = 38
+SQUAD_SIZE = 15
+
+POSITIONS = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+
+# Per-gameweek stats kept for each player. 'total_points' drives every
+# score-based stat; the rest power discipline, defcon and clean sheets.
+TRACKED_STATS = (
+    'total_points',
+    'minutes',
+    'goals_scored',
+    'assists',
+    'clean_sheets',
+    'goals_conceded',
+    'own_goals',
+    'penalties_saved',
+    'penalties_missed',
+    'yellow_cards',
+    'red_cards',
+    'saves',
+    'bonus',
+    'bps',
+    'starts',
+    'defensive_contribution',
+    'clearances_blocks_interceptions',
+    'recoveries',
+    'tackles',
+)
 
 
-def fetch_bootstrap_data():
-    response = requests.get(URL_PLAYER_DATA)
+def _get(url):
+    response = requests.get(url)
     response.raise_for_status()
-    data = response.json()
+    return response.json()
 
-    fileops.dump_bootstrap_data(data)
 
+def fetch_game_status():
+    """Current gameweek and whether it has settled -- a ~150 byte request.
+
+    Cheap enough to call before deciding whether a full fetch is worth it.
+    """
+    data = _get(URL_GAME)
+    return {
+        'current_gw': data['current_event'],
+        'finished': bool(data['current_event_finished']),
+        'waivers_processed': bool(data.get('waivers_processed', False)),
+        'next_gw': data.get('next_event'),
+    }
+
+
+def fetch_bootstrap():
+    data = _get(URL_BOOTSTRAP)
+    fileops.dump_bootstrap(data)
     return data
 
 
+def fetch_league_details():
+    data = _get(URL_LEAGUE_DETAILS.format(LEAGUE_ID))
+    fileops.dump_league_details(data)
+    return data
+
+
+def managers_from_league(details):
+    """Build the canonical ID mapping from the league API.
+
+    Resolves the three competing identifiers in one place:
+      entry_id     -> used by /entry/{id}/event/{gw}
+      league_entry -> used by matches and standings
+      team_idx     -> our roster array row (assigned here, by entry_id)
+    """
+    entries = sorted(details['league_entries'], key=lambda e: e['entry_id'])
+    managers = {}
+    for team_idx, entry in enumerate(entries):
+        managers[entry['entry_id']] = {
+            'league_entry': entry['id'],
+            'team_idx': team_idx,
+            'name': f"{entry['player_first_name']} {entry['player_last_name']}",
+            'team': entry['entry_name'],
+            'short_name': entry['short_name'],
+        }
+    fileops.dump_managers(managers)
+    return managers
+
+
+def _blank_gw_stats():
+    return {stat: 0 for stat in TRACKED_STATS}
+
+
 def fetch_player_performance(player_id):
-    player_url = URL_PLAYER_ALL_GW.format(player_id)
+    """Return {gw: {stat: value}} for one player, all 38 gameweeks.
 
-    response = requests.get(player_url)
-    response.raise_for_status()
-    data = response.json()
+    Doubles (two fixtures in one GW) are summed, matching the way the
+    game itself scores them.
+    """
+    data = _get(URL_PLAYER_ALL_GW.format(player_id))
 
-    # Create a list for all 38 gameweeks, initialized with 0 points
-    player_performance = {gw: 0 for gw in range(1, 39)}
+    performance = {gw: _blank_gw_stats() for gw in range(1, TOTAL_GWS + 1)}
 
-    # Fill in actual scores from history
-    for d in data['history']:
-        gw = int(d['event'])
-        points = int(d['total_points'])
-        player_performance[gw] += points
+    for entry in data['history']:
+        gw = int(entry['event'])
+        for stat in TRACKED_STATS:
+            performance[gw][stat] += int(entry.get(stat, 0) or 0)
 
-    return player_performance
+    return performance
 
 
 def fetch_player_data():
-    data = fetch_bootstrap_data()
-
-    players = data['elements']
+    bootstrap = fetch_bootstrap()
+    elements = bootstrap['elements']
 
     player_info = {}
-
-    def to_position(element_type):
-        mapping = {
-            1: 'GK',
-            2: 'DEF',
-            3: 'MID',
-            4: 'FWD'
-        }
-        return mapping.get(element_type, 'UNK')
-
     milestones = set(range(10, 101, 10))
-    for idx, player in enumerate(players):
-        player_id = int(player['id'])
 
-        element = [d for d in data['elements'] if d['id'] == player_id][0]
-
+    print(f'Fetching per-gameweek stats for {len(elements)} players...')
+    for idx, element in enumerate(elements):
+        player_id = int(element['id'])
         player_info[player_id] = {
-            'name': f"{player['first_name']} {player['second_name']}",
-            'position': to_position(element['element_type']),
-            'performance': fetch_player_performance(player_id)
+            'name': f"{element['first_name']} {element['second_name']}",
+            'web_name': element['web_name'],
+            'position': POSITIONS.get(element['element_type'], 'UNK'),
+            'performance': fetch_player_performance(player_id),
         }
-        percentage = int(((idx + 1) / len(players)) * 100)
+
+        percentage = int(((idx + 1) / len(elements)) * 100)
         if percentage in milestones:
-            print(f'Done {percentage:.1f} %')
+            print(f'  {percentage} %')
             milestones.remove(percentage)
 
     fileops.dump_player_info(player_info)
-
     return player_info
 
 
-def fetch_human_teams():
-    team_ids = fileops.load_humans_from_file().keys()
+def fetch_human_teams(managers):
+    """Fetch each manager's 15-man roster for every gameweek.
 
-    team_data = np.zeros((8, 38, 15), dtype=int)
+    Roster positions come back post-substitution: an auto-subbed player
+    already occupies a starting slot (0-10) and the player they replaced
+    sits on the bench (11-14).
+    """
+    rosters = np.zeros((len(managers), TOTAL_GWS, SQUAD_SIZE), dtype=int)
     subs = {}
 
-    print(f'Fetching player data for {len(team_ids)} [human] teams. This will take a while...')
-    for team_idx, team_id in enumerate(team_ids):
-        for gw in range(1, 39):
-
+    print(f'Fetching rosters for {len(managers)} teams. This will take a while...')
+    for entry_id, manager in managers.items():
+        team_idx = manager['team_idx']
+        for gw in range(1, TOTAL_GWS + 1):
             try:
-                response = requests.get(URL_TEAM_PER_GW.format(team_id, gw))
-                response.raise_for_status()
-                data = response.json()
-                gw_team = [{d['element']: d['position']} for d in data['picks']]
+                data = _get(URL_TEAM_PER_GW.format(entry_id, gw))
+            except requests.exceptions.HTTPError:
+                continue  # gameweek not played yet
 
-                if (len(data['subs']) > 0):
-                    for sub in data['subs']:
-                        event = int(sub['event'])
+            for pick in data['picks']:
+                rosters[team_idx, gw - 1, pick['position'] - 1] = pick['element']
 
-                        if event not in subs:
-                            subs[event] = {}
-                        if team_id not in subs[event]:
-                            subs[event][team_id] = []
+            for sub in data.get('subs', []):
+                event = int(sub['event'])
+                subs.setdefault(event, {}).setdefault(entry_id, []).append(
+                    {'in': sub['element_in'], 'out': sub['element_out']}
+                )
 
-                        subs[event][team_id].append({'in': sub['element_in'], 'out': sub['element_out']})
+    fileops.dump_rosters(rosters)
+    fileops.dump_subs(subs)
+    return rosters, subs
 
-                # Fill in the player IDs
-                for player_dict in gw_team:
-                    for player_id, position in player_dict.items():
-                        team_data[team_idx, gw - 1, position - 1] = player_id
 
-            except requests.exceptions.HTTPError as e:
-                continue
-
-    fileops.dump_human_teams(team_data)
-    fileops.dump_human_subs(subs)
-
-    return team_data, subs
+def fetch_all():
+    """Refresh every cached file. The only entry point that hits the network."""
+    details = fetch_league_details()
+    managers = managers_from_league(details)
+    fetch_player_data()
+    fetch_human_teams(managers)
+    when = fileops.stamp_fetch_time()
+    print(f'Fetch complete at {when}')
