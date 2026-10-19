@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from draft_fpl_live.app import create_app
+from draft_fpl_live.app import create_app, templates
 from draft_fpl_live.poller import Poller, State
 from draft_fpl_live.scoring import build_scoreboard
 from draft_fpl_live.tests.conftest import load_inputs
@@ -90,3 +90,14 @@ def test_past_matches_official_league_points():
                 official[m['league_entry_2']] = m['league_entry_2_points']
         ours = {t.league_entry: t.score for m in board.matchups for t in (m.home, m.away)}
         assert ours == official, f'GW{gw}'
+
+
+def test_kickoff_times_shown_in_belgrade_time(client):
+    # TOT-COV kicks off 19:00 UTC; Belgrade is on summer time (UTC+2) then.
+    assert 'TOT–COV <span class="dim">Mon 21:00</span>' in client.get('/').text
+
+
+def test_local_filter_follows_winter_time():
+    local = templates.env.filters['local']
+    assert local(datetime(2026, 10, 24, 19, 0, tzinfo=timezone.utc)) == 'Sat 21:00'  # CEST
+    assert local(datetime(2026, 10, 31, 19, 0, tzinfo=timezone.utc)) == 'Sat 20:00'  # CET

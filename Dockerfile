@@ -1,6 +1,9 @@
 # Live scoreboard (draft_fpl_live). The dfpl report tool is not included.
 FROM python:3.12-slim
 
+# Log timestamps in league time, matching the page.
+ENV TZ=Europe/Belgrade
+
 WORKDIR /app
 COPY draft_fpl_live/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
