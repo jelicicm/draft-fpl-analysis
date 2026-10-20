@@ -1,8 +1,10 @@
 """Background polling: keeps State.current fresh, computes past GWs on demand.
 
-League and squads are fetched once per (gameweek, finished) pair, since
-squads lock at the deadline and only change again when the gameweek is
-processed and real subs are applied. Bootstrap (names, formation rules,
+League and squads are fetched once per (gameweek, deadline passed,
+finished): squads lock at the deadline and only change again when the
+gameweek is processed and real subs are applied. Keying on the deadline
+means squads fetched early (if `current_event` moves on before the
+deadline) are fetched again once they are locked. Bootstrap (names, formation rules,
 upcoming kickoff times) is refreshed every MAX_SLEEP. Otherwise each
 poll is two small requests: `game` and `live`.
 """
@@ -69,9 +71,16 @@ class State:
     past: dict = field(default_factory=dict)  # gw -> Scoreboard, never changes
 
 
+def deadline(bootstrap, gw):
+    """The gameweek's deadline, or None if bootstrap doesn't list it."""
+    events = bootstrap.get('events', {}).get('data', [])
+    return next((parse_time(e['deadline_time']) for e in events if e['id'] == gw), None)
+
+
 class Poller:
-    def __init__(self, client, state):
+    def __init__(self, client, state, clock=lambda: datetime.now(timezone.utc)):
         self.client = client
+        self.clock = clock
         self.state = state
         self._gw_cache_key = None
         self._gw_cache = None   # (league, picks)
@@ -81,21 +90,25 @@ class Poller:
         self._lock = threading.Lock()
 
     def _bootstrap_data(self):
-        now = datetime.now(timezone.utc)
+        now = self.clock()
         if self._bootstrap is None or now - self._bootstrap_at >= MAX_SLEEP:
             self._bootstrap = self.client.bootstrap()
             self._bootstrap_at = now
         return self._bootstrap
 
     def _per_gameweek(self, game):
-        key = (game['current_event'], game['current_event_finished'])
+        bootstrap = self._bootstrap_data()
+        gw = game['current_event']
+        locks_at = deadline(bootstrap, gw)
+        locked = locks_at is None or self.clock() >= locks_at
+        key = (gw, locked, game['current_event_finished'])
         if key != self._gw_cache_key:
             league = self.client.league()
-            picks = self.client.all_picks(league, game['current_event'])
+            picks = self.client.all_picks(league, gw)
             self._gw_cache = (league, picks)
             self._gw_cache_key = key
-            log.info('Loaded squads for GW%s (finished=%s)', *key)
-        return (self._bootstrap_data(), *self._gw_cache)
+            log.info('Loaded squads for GW%s (deadline passed=%s, finished=%s)', *key)
+        return (bootstrap, *self._gw_cache)
 
     def refresh(self):
         """One poll. Raises on any failure; State keeps the last good board."""
@@ -109,7 +122,7 @@ class Poller:
         self._fixtures = live['fixtures'] + next_gw
         self.state.current = board
         self.state.current_gw = gw
-        self.state.updated_at = datetime.now(timezone.utc)
+        self.state.updated_at = self.clock()
         self.state.last_error = None
 
     def past(self, gw):
@@ -129,7 +142,7 @@ class Poller:
         while True:
             try:
                 await asyncio.to_thread(self.refresh)
-                delay = next_interval(self._fixtures, datetime.now(timezone.utc))
+                delay = next_interval(self._fixtures, self.clock())
             except Exception as exc:  # never let one bad poll kill the loop
                 log.exception('Poll failed')
                 self.state.last_error = f'{type(exc).__name__}: {exc}'

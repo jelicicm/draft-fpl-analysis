@@ -82,8 +82,11 @@ server memory.
   plus `updated_at`.
 - `State.past[gw]`: computed on first request and kept permanently,
   because past gameweeks never change.
-- Per-gameweek caches of the bootstrap, league and squad data are
-  refreshed when `current_event` changes.
+- League and squads are cached per (`current_event`, deadline passed,
+  `current_event_finished`). The deadline is `bootstrap.events.data[gw].deadline_time`.
+  Squads fetched before the deadline, if `current_event` moves on early,
+  are fetched again on the first poll after it. In practice that is the
+  wake-up 5 min before the first kickoff.
 
 ## Scoring rules
 
@@ -195,7 +198,7 @@ Routes: `/` (current GW), `/gw/{n}` (any GW ≤ current),
 | API error, timeout or bad JSON | Keep the last good scoreboard, log it, retry next cycle |
 | Exception while building the scoreboard | Caught per cycle; the poller never dies |
 | No data yet | Page shows "Waiting for FPL data…" |
-| `current_event` changes | Refetch the per-GW caches (bootstrap, league, squads) |
+| `current_event` changes, the deadline passes, or the GW is processed | Refetch league and squads |
 | `/gw/{n}` beyond the current GW or below 1 | 404 |
 
 ## Hosting

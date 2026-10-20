@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from draft_fpl_live.poller import ACTIVE_SECONDS, IDLE_SECONDS, MAX_SLEEP, next_interval
+from draft_fpl_live.poller import ACTIVE_SECONDS, IDLE_SECONDS, MAX_SLEEP, Poller, State, next_interval
+from draft_fpl_live.tests.test_app import FixtureClient
 
 NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 HOUR = timedelta(hours=1)
@@ -51,3 +52,49 @@ def test_postponed_fixture_does_not_keep_poller_awake():
 
 def test_nothing_scheduled_is_idle():
     assert next_interval([], NOW) == IDLE_SECONDS
+
+
+# --- squads are refetched once the deadline passes -------------------------
+
+class EarlyFlipClient(FixtureClient):
+    """GW7 data, but the game reports GW7 as current before its deadline."""
+
+    DEADLINE = datetime(2026, 10, 17, 10, 0, tzinfo=timezone.utc)
+
+    def __init__(self):
+        super().__init__()
+        self.picks_calls = 0
+
+    def bootstrap(self):
+        events = {'data': [{'id': 7, 'deadline_time': '2026-10-17T10:00:00Z'}]}
+        return {**self.current.bootstrap, 'events': events}
+
+    def game(self):
+        return {**self.current.game, 'current_event_finished': False}
+
+    def all_picks(self, league, gw):
+        self.picks_calls += 1
+        return super().all_picks(league, gw)
+
+
+def test_squads_fetched_before_deadline_are_fetched_again_after_it():
+    client = EarlyFlipClient()
+    now = [client.DEADLINE - 3 * 24 * HOUR]
+    poller = Poller(client, State(), clock=lambda: now[0])
+
+    poller.refresh()
+    poller.refresh()
+    assert client.picks_calls == 1  # cached while waivers are still open
+
+    now[0] = client.DEADLINE + timedelta(minutes=1)
+    poller.refresh()
+    poller.refresh()
+    assert client.picks_calls == 2  # once more, now that squads are locked
+
+
+def test_missing_deadline_counts_as_passed():
+    client = FixtureClient()  # trimmed bootstrap has no 'events'
+    poller = Poller(client, State())
+    poller.refresh()
+    gw, locked, _ = poller._gw_cache_key
+    assert (gw, locked) == (7, True)
