@@ -1,7 +1,7 @@
 :root {
   --bg: #111; --card: #1b1b1b; --chip: #1d1d1d; --line: #2a2a2a;
   --text: #eee; --dim: #888; --faint: #666;
-  --live: #2ecc71; --ok: #7ee2a8; --ok-bg: #12301f; --warn: #f5c451; --warn-bg: #3a2f12; --bad: #e74c3c;
+  --live: #2ecc71; --ok: #7ee2a8; --ok-bg: #12301f; --warn: #f5c451; --warn-bg: #3a2f12; --maybe: #8fb8ff; --maybe-bg: #18263d; --bad: #e74c3c;
 }
 * { box-sizing: border-box; }
 html { color-scheme: dark; }
@@ -34,7 +34,8 @@ summary::-webkit-details-marker { display: none; }
 .tn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc { font-size: 22px; font-weight: 700; }
 .row.sub { font-size: 11px; color: #999; }
-.ok { color: var(--live); } .warn { color: var(--warn); }
+.ok { color: var(--live); } .warn { color: var(--warn); } .maybe { color: var(--maybe); }
+.sc small { font-size: 15px; font-weight: 600; }
 
 .lineups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; border-top: 1px solid #333; padding-top: 8px; }
 .colh { font-size: 10px; color: var(--dim); text-transform: uppercase; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -59,6 +60,7 @@ summary::-webkit-details-marker { display: none; }
 .note { font-size: 11px; margin-top: 6px; padding: 5px 7px; border-radius: 6px; background: #222; color: #ccc; }
 .note.ok { background: var(--ok-bg); color: var(--ok); }
 .note.warn { background: var(--warn-bg); color: var(--warn); }
+.note.maybe { background: var(--maybe-bg); color: var(--maybe); }
 
 .label { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin: 18px 0 6px; }
 .tbl { width: 100%; font-size: 13px; border-collapse: collapse; }

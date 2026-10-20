@@ -140,7 +140,15 @@ from the API are already post-sub. They are shown as-is, and the API's
 - `score`: the projected XI's points.
 - `score_without_unsure`: `score` minus the net contribution of
   *may change* subs. It is shown as "41 w/o" only when it differs.
-- `to_play`: players in the projected XI who are `waiting` or `live`.
+- `playing`: players in the projected XI whose match is in play;
+  `to_play`: those whose match hasn't kicked off. Shown as
+  "3 playing · 1 to play".
+- **Possible subs:** a player whose match is live but who is on 0′ is
+  probably on the real bench. The projection is re-run with every such
+  player treated as `out`. Any new subs are shown as blue *possible*
+  notes ("? Le Fée in for Sávio if Sávio doesn't come on: 25 pts"). The
+  resulting score is shown in brackets next to the main score, "21 (25)",
+  when it differs. The main score and the table don't use it.
 
 ### Live league table
 

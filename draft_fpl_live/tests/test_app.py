@@ -101,3 +101,25 @@ def test_local_filter_follows_winter_time():
     local = templates.env.filters['local']
     assert local(datetime(2026, 10, 24, 19, 0, tzinfo=timezone.utc)) == 'Sat 21:00'  # CEST
     assert local(datetime(2026, 10, 31, 19, 0, tzinfo=timezone.utc)) == 'Sat 20:00'  # CET
+
+
+class HalfTimeClient(FixtureClient):
+    """GW7 as it was at TOT-COV half-time."""
+
+    def __init__(self):
+        self.current = load_inputs('7_live')
+
+    def live(self, gw):
+        return self.current.live
+
+    def all_picks(self, league, gw):
+        return self.current.picks
+
+
+def test_live_board_shows_playing_and_possible_subs():
+    poller = Poller(HalfTimeClient(), State())
+    poller.refresh()
+    html = TestClient(create_app(poller, start_polling=False)).get('/').text
+    assert '21 <small class="maybe">(25)</small>' in html
+    assert "? E.Le Fée in for Sávio (Stigo Zdravko Tzolis) if Sávio doesn't come on: 25 pts." in html
+    assert '3 playing' in html and '? 1 possible' in html

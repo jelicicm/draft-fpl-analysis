@@ -28,10 +28,14 @@
 {%- set official = t.subs | selectattr('status', 'equalto', 'official') | list | length -%}
 <div class="row sub">
   <span>
-    {%- if t.to_play %}{{ t.to_play }} to play{% else %}all played{% endif %}
+    {%- if t.playing %}{{ t.playing }} playing{% endif %}
+    {%- if t.playing and t.to_play %} · {% endif %}
+    {%- if t.to_play %}{{ t.to_play }} to play{% endif %}
+    {%- if not t.playing and not t.to_play %}all played{% endif %}
     {%- if locked %} · <span class="ok">✓ {{ locked }} sub{{ 's' if locked > 1 }}</span>{% endif %}
     {%- if unsure %} · <span class="warn">⚠ {{ unsure }} may change</span>{% endif %}
     {%- if official %} · ⇄ {{ official }} sub{{ 's' if official > 1 }}{% endif %}
+    {%- if t.possible_subs %} · <span class="maybe">? {{ t.possible_subs | length }} possible</span>{% endif %}
   </span>
   <span>{% if t.score_without_unsure != t.score %}{{ t.score_without_unsure }} w/o{% endif %}</span>
 </div>
@@ -57,6 +61,13 @@
   <div class="note">⇄ {{ s.in_name }} came in for {{ s.out_name }} ({{ t.name }}).</div>
   {%- endif %}
 {%- endfor %}
+{%- for s in t.possible_subs %}
+  <div class="note maybe">? {{ s.in_name }} in for {{ s.out_name }} ({{ t.name }}) if {{ s.out_name }} doesn't come on{% if t.score_if_benched is not none %}: {{ t.score_if_benched }} pts{% endif %}.</div>
+{%- endfor %}
+{%- endmacro -%}
+
+{%- macro score(t) -%}
+<span class="sc">{{ t.score }}{% if t.score_if_benched is not none %} <small class="maybe">({{ t.score_if_benched }})</small>{% endif %}</span>
 {%- endmacro -%}
 
 <div id="board"
@@ -87,9 +98,9 @@
   {%- for m in board.matchups %}
   <details class="card" id="m-{{ m.home.entry_id }}">
     <summary>
-      <div class="row"><span class="tn">{{ m.home.name }}</span><span class="sc">{{ m.home.score }}</span></div>
+      <div class="row"><span class="tn">{{ m.home.name }}</span>{{ score(m.home) }}</div>
       {{ score_line(m.home) }}
-      <div class="row gap"><span class="tn">{{ m.away.name }}</span><span class="sc">{{ m.away.score }}</span></div>
+      <div class="row gap"><span class="tn">{{ m.away.name }}</span>{{ score(m.away) }}</div>
       {{ score_line(m.away) }}
     </summary>
     <div class="lineups">{{ lineup(m.home) }}{{ lineup(m.away) }}</div>
@@ -107,6 +118,6 @@
     </tr>
     {%- endfor %}
   </table>
-  <p class="legend">● in play · grey = yet to play · ✓ certain auto-sub · ⚠ auto-sub may change · <s>struck</s> = subbed out · <em class="prov">prov.</em> = provisional bonus</p>
+  <p class="legend">● in play · grey = yet to play · ✓ certain auto-sub · ⚠ auto-sub may change · ? (n) = score if a player on 0′ doesn't come on · <s>struck</s> = subbed out · <em class="prov">prov.</em> = provisional bonus</p>
 {%- endif %}
 </div>

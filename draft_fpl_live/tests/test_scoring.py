@@ -173,6 +173,7 @@ def test_gw7_solanke_waiting_for_monday(gw7):
     solanke = next(p for p in team(board, 'We talk about Bruno').starters if p.name == 'Solanke')
     assert solanke.state == 'waiting' and solanke.kickoff is not None
     assert team(board, 'We talk about Bruno').to_play == 1
+    assert team(board, 'We talk about Bruno').playing == 0
 
 
 def test_gw7_fixture_strip_and_table(gw7):
@@ -233,4 +234,27 @@ def test_live_player_is_marked_and_still_to_play():
     bruno = team(board, 'We talk about Bruno')
     solanke = next(p for p in bruno.starters if p.name == 'Solanke')
     assert solanke.state == 'live' and solanke.minutes == 45
-    assert bruno.to_play == 1
+    assert (bruno.playing, bruno.to_play) == (1, 0)
+
+
+def test_starter_live_on_zero_minutes_gives_possible_sub():
+    """Sávio started for Stigo but sat on the real bench at half-time."""
+    board = build_scoreboard(load_inputs('7_live'))
+    stigo = team(board, 'Stigo Zdravko Tzolis')
+    assert stigo.subs == []  # he can still come on, so nothing is projected yet
+    assert [(s.out_name, s.in_name, s.status) for s in stigo.possible_subs] == [
+        ('Sávio', 'E.Le Fée', 'possible')]
+    assert (stigo.score, stigo.score_if_benched) == (21, 25)
+    assert (stigo.playing, stigo.to_play) == (3, 0)
+
+
+def test_no_possible_subs_without_live_zero_minute_players():
+    board = build_scoreboard(load_inputs('7_live'))
+    bruno = team(board, 'We talk about Bruno')
+    assert bruno.possible_subs == [] and bruno.score_if_benched is None
+
+
+def test_possible_subs_only_while_live(gw7):
+    for m in build_scoreboard(gw7).matchups + build_scoreboard(load_inputs(6)).matchups:
+        for t in (m.home, m.away):
+            assert t.possible_subs == [] and t.score_if_benched is None

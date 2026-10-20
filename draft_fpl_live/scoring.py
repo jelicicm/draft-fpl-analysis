@@ -4,7 +4,7 @@ Everything here takes the API's dicts as they arrive and returns plain
 dataclasses for the templates. The rules are documented in
 docs/superpowers/specs/2026-10-19-live-scoreboard-design.md.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Optional
 
@@ -68,7 +68,7 @@ class SubLine:
     in_: int
     out_name: str
     in_name: str
-    status: str                   # locked | may_change | official
+    status: str                   # locked | may_change | official | possible
     blockers: list = field(default_factory=list)  # names
 
 
@@ -84,7 +84,10 @@ class TeamScore:
     subs: list          # SubLine
     score: int
     score_without_unsure: int
-    to_play: int
+    playing: int        # XI players whose match is in progress
+    to_play: int        # XI players whose match hasn't kicked off
+    possible_subs: list = field(default_factory=list)  # SubLine, if live 0' players stay off
+    score_if_benched: Optional[int] = None  # score with possible_subs, when it differs
 
 
 @dataclass
@@ -356,6 +359,10 @@ def _team(entry, picks_response, players, limits, final):
         sub_lines.append(SubLine(sub.out, sub.in_, lines[sub.out].name, lines[sub.in_].name,
                                  label, [lines[b].name for b in sub.blockers]))
 
+    possible, score_if_benched = [], None
+    if not final:
+        possible, score_if_benched = _possible_subs(squad, status, lines, limits, xi, projected)
+
     subbed_out = [lines[s.out] for s, _ in subs]
     bench = [lines[e] for e in squad if e not in xi and lines[e].sub != 'out']
     # Shown GK, DEF, MID, FWD like the game does once subs are applied.
@@ -375,8 +382,30 @@ def _team(entry, picks_response, players, limits, final):
         subs=sub_lines,
         score=score,
         score_without_unsure=score - unsure,
-        to_play=sum(1 for p in starters if p.state in ('live', 'waiting')),
+        playing=sum(1 for p in starters if p.state == 'live'),
+        to_play=sum(1 for p in starters if p.state == 'waiting'),
+        possible_subs=possible,
+        score_if_benched=score_if_benched,
     )
+
+
+def _possible_subs(squad, status, lines, limits, xi, projected):
+    """Subs that would happen if players live on 0' never come on.
+
+    A player whose match is in play but who hasn't appeared is most
+    likely on the real bench. Re-run the projection treating him as out
+    and report the new subs and the score that goes with them.
+    """
+    benched = {e for e in squad if lines[e].state == 'live' and not status[e].played}
+    if not benched:
+        return [], None
+    scenario = {e: replace(s, done=True) if e in benched else s for e, s in status.items()}
+    alt_xi, alt_subs = autosubs(squad, scenario, limits)
+    known = {(s.out, s.in_) for s in projected}
+    possible = [SubLine(s.out, s.in_, lines[s.out].name, lines[s.in_].name, 'possible')
+                for s in alt_subs if (s.out, s.in_) not in known]
+    alt_score = sum(lines[e].points for e in alt_xi)
+    return possible, alt_score if alt_score != sum(lines[e].points for e in xi) else None
 
 
 def _result(a, b):
