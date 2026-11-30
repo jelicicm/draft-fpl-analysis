@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+venv3/
+env/
+
+# Secrets and league-specific settings — never commit
+.env
+*.env
+.envrc
+
+# League data: real manager and team names, rebuilt by `dfpl --fetch`
+draft_fpl_analysis/data/*/
+draft_fpl_analysis/*.tar.gz
+reports/
+
+# Scheduled run output
+cron.log
+
+# Local notes, editor and tool state
+ideas.txt
+.claude/
+.superpowers/
+.playwright-mcp/
+.idea/
+.vscode/
+.DS_Store
