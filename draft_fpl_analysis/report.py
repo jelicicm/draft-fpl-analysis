@@ -76,6 +76,47 @@ def classic_vs_h2h_section(season):
     return section('Tabela: h2h protiv klasicnog bodovanja', body)
 
 
+def _upper_triangle(season, cell):
+    """Matrix with only the cells above the diagonal filled.
+
+    `cell(pair)` formats one pairing, row manager first; pairs that never
+    met show a dash.
+    """
+    totals = analysis.pairwise_h2h(season)
+    ids = season.entry_ids
+    rows = []
+    for i, row_id in enumerate(ids):
+        cells = []
+        for j, col_id in enumerate(ids):
+            if j <= i:
+                cells.append('')
+            elif (row_id, col_id) in totals:
+                cells.append(cell(totals[(row_id, col_id)]))
+            else:
+                cells.append('\u2014')
+        rows.append([season.name(row_id), *cells])
+    return table(['', *(season.name(e) for e in ids)], rows)
+
+
+def h2h_record_matrix_section(season):
+    body = _upper_triangle(
+        season, lambda pair: '-'.join(str(n) for n in pair['record']))
+    body += ('\n_W-D-L u medjusobnim mecevima, iz ugla igraca u redu._\n')
+    return section('Medjusobni skor: W-D-L', body)
+
+
+def h2h_points_matrix_section(season):
+    def cell(pair):
+        mine, theirs = pair['points']
+        return (f'{_bold(mine, mine > theirs)}\u2013'
+                f'{_bold(theirs, theirs > mine)}')
+
+    body = _upper_triangle(season, cell)
+    body += ('\n_Ukupni poeni u medjusobnim mecevima: red\u2013kolona. '
+             'Podebljan je veci zbir._\n')
+    return section('Medjusobni skor: ukupni poeni', body)
+
+
 def ranked_scores_section(season, title, n=15, best=True, lineup=None):
     kwargs = {'n': n, 'best': best}
     if lineup is not None:
@@ -285,6 +326,8 @@ def build(season, charts=None):
 
     table_sections = [
         classic_vs_h2h_section(season),
+        h2h_record_matrix_section(season),
+        h2h_points_matrix_section(season),
         score_stats_section(season),
     ]
     if charts.get('h2h'):

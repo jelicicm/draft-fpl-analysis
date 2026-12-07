@@ -167,6 +167,32 @@ def h2h_table(season, upto=None):
     return ranked
 
 
+def pairwise_h2h(season):
+    """Total points each pair of managers scored against each other.
+
+    Maps (a, b) -> {'points': [a_pts, b_pts], 'record': [won, drawn, lost]}
+    summed over all settled meetings, with a before b in
+    `season.entry_ids` order and the record from a's side. Pairs that
+    never met are absent.
+    """
+    order = {e: i for i, e in enumerate(season.entry_ids)}
+    totals = {}
+    for match in season.matches:
+        if not match['finished']:
+            continue
+        a = season.entry_from_league_entry(match['league_entry_1'])
+        b = season.entry_from_league_entry(match['league_entry_2'])
+        a_pts = match['league_entry_1_points']
+        b_pts = match['league_entry_2_points']
+        if order[a] > order[b]:
+            a, b, a_pts, b_pts = b, a, b_pts, a_pts
+        pair = totals.setdefault((a, b), {'points': [0, 0], 'record': [0, 0, 0]})
+        pair['points'][0] += a_pts
+        pair['points'][1] += b_pts
+        pair['record'][0 if a_pts > b_pts else 1 if a_pts == b_pts else 2] += 1
+    return totals
+
+
 def current_streaks(season):
     """{entry_id: (count, 'W'|'D'|'L')} for each manager's running h2h streak.
 

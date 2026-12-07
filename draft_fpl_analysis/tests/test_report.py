@@ -15,6 +15,14 @@ class TestTable:
 
 
 class TestSections:
+    def test_h2h_matrix_is_upper_triangle(self, season):
+        md = report.h2h_points_matrix_section(season)
+        rows = [l for l in md.splitlines() if l.startswith('| ') and '---' not in l][1:]
+        assert len(rows) == season.num_teams
+        for i, line in enumerate(rows):
+            cells = [c.strip() for c in line.strip('|').split('|')][1:]
+            assert all(c == '' for c in cells[:i + 1])
+
     def test_classic_vs_h2h_lists_every_manager(self, season):
         md = report.classic_vs_h2h_section(season)
         for i in range(4):
