@@ -85,17 +85,20 @@ def _upper_triangle(season, cell):
     totals = analysis.pairwise_h2h(season)
     ids = season.entry_ids
     rows = []
-    for i, row_id in enumerate(ids):
+    # Rows run first..second-to-last and columns last..second, so the filled
+    # triangle sits top-left with no empty row or column.
+    cols = ids[:0:-1]
+    for i, row_id in enumerate(ids[:-1]):
         cells = []
-        for j, col_id in enumerate(ids):
-            if j <= i:
+        for col_id in cols:
+            if ids.index(col_id) <= i:
                 cells.append('')
             elif (row_id, col_id) in totals:
                 cells.append(cell(totals[(row_id, col_id)]))
             else:
                 cells.append('\u2014')
         rows.append([season.name(row_id), *cells])
-    return table(['', *(season.name(e) for e in ids)], rows)
+    return table(['', *(season.name(e) for e in cols)], rows)
 
 
 def h2h_record_matrix_section(season):

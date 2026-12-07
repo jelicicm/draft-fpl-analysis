@@ -18,10 +18,12 @@ class TestSections:
     def test_h2h_matrix_is_upper_triangle(self, season):
         md = report.h2h_points_matrix_section(season)
         rows = [l for l in md.splitlines() if l.startswith('| ') and '---' not in l][1:]
-        assert len(rows) == season.num_teams
+        assert len(rows) == season.num_teams - 1
         for i, line in enumerate(rows):
             cells = [c.strip() for c in line.strip('|').split('|')][1:]
-            assert all(c == '' for c in cells[:i + 1])
+            assert len(cells) == season.num_teams - 1
+            assert all(c == '' for c in cells[len(cells) - i:])
+            assert cells[len(cells) - 1 - i] != ''
 
     def test_classic_vs_h2h_lists_every_manager(self, season):
         md = report.classic_vs_h2h_section(season)
